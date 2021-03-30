@@ -4,6 +4,7 @@ This page contains a survey of garbage collection techniques. The references for
 **TODO:** 
 
 # Garbage Collection Overview
+
 **The definition for garbage collection** is "the automation reclamation of computer storage": The garbage collector identifies unused data objects and make their space available for reuse (usually on heap). The ideal case is that garbage collector is part of programming language and possibly assisted by compiler/runtime/OS/hardware. 
 
 An object is considered **Garbage** (subject to reclamation) if it is not reachable by the running program via any path of pointer traversals. An **Live** object is preserved by the collector, ensuring that the program can never traverse a "dangling pointer" into a deallocated object. The liveness criterion used by GC is conservative, defined in terms of a **root set** and **reachability** from these roots. The **root set** consists of the statically allocated global or local variables, local variables in the activation stack, and any registers used by active procedures. Heap objects, which are directly reachable from any of these variables, are preserved. Besides, any objects reachable from a live object is also live. **Thus the set of live object is the set of objects on any directed path of pointers from the roots. Any object that is not reachable from the root set is garbage.** 
@@ -53,12 +54,15 @@ Each object has **an associated count of the references (pointers)** to it. The 
   * Solution: combine with other GCs to collect cyclic object structures (**fall-back reclamation**). Purely functional language do not allow cyclic data structures. 
 
 ### Variations on Reference Counting
+
 On optimization uses a small count field for most objects in reference counting, and other objects are reclaimed by fall-back tracing collector.
 
 # Tracing
+
 Tracing collectors determine liveness by traversing the pointers that the program could traverse to find all the objects that the program could reach. There are several varieties of tracing collection: **mark-sweep, mark-compact, copying, and non-copying implicit reclamation**. 
 
 ## Mark-sweep Collection
+
 * *Garbage Detection*: Tracing - starting at root set, traversing the graph of pointer relationships (e.g., BFS or DFS), and marking reachable objects (e.g., using bitmap). 
 * *Garbage Reclamation* Memory is swept to find all unmarked (garbage) objects and reclaim their space. These objects are linked into free lists to be accessible for allocation routines.
 
@@ -69,6 +73,7 @@ Three major problems of traditional mark-sweep GC:
 * *Locality of reference is harmed due to unmoving nature of GC* The live object remain in place after collection, interspersed with free space where new objects are allocated. Thus, non-generational mark-sweep GC is unsuitable for VM applications. 
 
 ## Mark-compact Collection
+
 This technique remedies the fragmentation and allocation problems of mark-sweep collectors. 
 * *Garbage Detection*: First reachable objects are traversed and marked. Then objects are compacted, moving most of the live objects until all of the live objects are contiguous. The compact process is often done by a linear scan through memory, finding live objects and "sliding" them down to be adjacent to the previous object, so that in the end all live objects are adjacent to a live neighbor.
 
@@ -81,18 +86,21 @@ Disadvantages:
   * Solution: *two-pointer algorithm*, where one pointer scans down from the top of the heap, looking for live objects, and the other scans upward from the bottom, looking for holes to put them in.
 
 ## Copying GC
+
 Similar to mark-compact, it moves all live objects into one area, and the rest of the heap is known to be available since it only contains garbage. "Garbage collection" process is implicit. Different from mark-compact where a separate marking phase is used to traverse the live data, copying GC integrates the traversal of the data and the copying process (together termed **"scavenging"**) so that most objects are traversed once. 
 
 Disadvantages:
 * The work needed is proportional to amount of live data (all of which must be copied).
 
 ### "Stop-and-Copy" GC using semispaces
+
 The heap space is subdivided into two contiguous semispaces, only one of which is used in normal program execution. 
 * Memory is allocated linearly upward through this "current" semispace as demanded by the execution program. 
 * **"stop-and-copy"** When allocation will not fit in the unused area of the current semispace, the program is stopped and the copying GC is called to reclaim space. All of the live data is copied from the current semispace to the other semispace, and then the other semispace is made current. The roles of the two space is reversed when GC is called.
 * The simplest form of scavenging is Cheney algorithm.
 
 ### Efficiency of Copying GC
+
 It can be made arbitrarily efficient if sufficient memory is available. Decreasing the frequency of garbage collection will decrease the total amount of garbage collection efforts (proportional to the amount of live data at garbage collection time), since some objects will become garbage before garbage collection and less objects need to be copied. However, this require the amount of memory in the heap to be increased.
 
 ## Non-Copying Implicit Collection (Treadmill Collection)
@@ -115,6 +123,7 @@ Advantages compared to copying GC:
 * This doesn't require the actual language level pointers between objects to changed, so it imposes few constraints on compilers. 
 
 ## Comparison among Basic Tracing Techniques
+
 **A common criterion:** the cost of GC is comparable to the cost of allocating objects.
 **The basic three components of tracing algorithm**
 1. The initial working required at each collection, such as root set scanning. It is usually fixed.
@@ -140,16 +149,20 @@ Some truths:
   * **Generational GC** addresses this problem by reusing a smaller amount of memory more often. 
 
 ## Conservatism in GC
+
 **An ideal garbage collector would be able to reclaim every object's space after the last use**, which is impossible in real case, since the last use can not be determined. *The art of efficient GC design is largely one of introducing small degrees of conservatism which significantly reduce the work done in detecting garbage.*
 * First conservative assumption most GCs make: any variable in the stack, global, or registers is live, even though the variable may actually never be referenced again. 
 * Tracing collectors introduce a major temporal form of conservatism: allow garbage to go uncollected between collection cycles. 
 * Reference counting GCs are conservative topologically: fail to distinguish path that shares an edge in the graph of pointer relationship. 
 
 # Garbage Collection Variations
+
 ## Incremental Techniques
+
 The main idea is to reduce program halt time due to GC by interleaving small units of GC with small units of program execution. It is desirable to make tracing GC (marking or copying) incremental. The challenges with incremental tracing is that *while the collector is tracing out the graph of reachable data structures, the graph may change due to program execution*, so running program is referred to as **mutator**. Therefore, incremental tracing GC must be able to track the changes.
 
 ### Coherence and Conservatism
+
 The problem formulation: both the *collector* and the *mutation* try to modify the shared reachability graph while making some kind of consistent view, which can be formulated as a coherence problem. In general, **less coherency means more conservatism**.
 * Incremental mark-sweep traversal (**multiple readers, single writer coherence problem**): only the mutator writes to pointer fields, and only the collector writes to mark fields. 
 * Incremental copying GC (**multiple readers, multiple writers coherence problem**): both the mutator and the collector may modify pointer fields, and each must be protected from inconsistencies introduced by the other.
@@ -159,6 +172,7 @@ In particular, GC's view of the reachability graph is a *safe, conservative appr
 * reachable objects always exhibit reachability
 
 ### Tricolor Marking
+
 The idea is to traverse the graph of reachable objects and color them, with **garbage as white** and **live objects as black**. 
 * For mark-sweep: "mark bit = 1" --> mark black
 * For copy collector: moving objects from fromspace (white) to tospace (black).
@@ -179,6 +193,7 @@ In both following cases, objects that have not been reached yet are white.
   * If (2) doesn't holf, the object will be reached via the original pointer and retained.
 
 ### Write Barrier Algorithm
+
 For non-copying GC, write barrier techniques are cheaper since heap writes are less common than heap read. 
 
 **Snapshot-at-beginning collectors** ensure (2) cannot happen: rather than allowing pointers to be simply overwritten, they are first saved in a data structure "off to the side" so that the collector can find them. Thus no path to a white object can be broken without providing another path to the object for the GC.
@@ -202,6 +217,7 @@ Objects are assumed to be unreachable when they are allocated (in terms of trico
 It preserves the tricolor "invariant" by blackening the pointed-to white object, rather than reverting the stored-into black object to gray (This pushes the gray wavefront outward to preserve the tricolor "invariant"). 
 
 ### Baker's Read Barrier Algorithm
+
 Baker's incremental copying scheme is an adaptation of the simple copying GC (Cheney's algorithm), and uses a read barrier for coordination with the mutator.
 
 **Incremental Copying**
@@ -235,11 +251,13 @@ The real-time version of this scheme links the various lists into a cyclic struc
 **Variations on the Read Barrier**
 
 ### Replication Copying Collection
+
 While copying is going on, the mutator continues to see the fromspace versions of objects, rather than the "replicas" in tospace. When the copying process is complete, a flip is performed, and the mutator then sees the replicas.
 
 **Consistency issue:** The mutator continues to access the same versions of objects during the copying traversal, so it needn't check for forwarding pointers. This **eliminates the need for a read barrier** - conceptually all objects are "forwarded" to their new versions at once, when the flip occurs. But, it **requires a write barrier**. The mutator sees the old version in fromspace; if an object has already been copied to tospace, and the fromspace version is then modified by the mutator, the new replica can get the wrong value. To avoid this, the write barrier must catch all updates, and the collector must ensure that all updates have been propagated when the flip occurs (all of the modifications to old versions of objects must be made to the corresponding new versions). 
 
 ### Coherence and Conservatism Revisited
+
 The degree of coordination between mutator and collector's tracing traversal results in trade-off between performance (low coordinating cost) and conservatism (use outdated info, retain garbage during collection).
 
 **Coherence and Conservatism in Non-copying Collection (Write-Barrier)**
@@ -255,12 +273,14 @@ Radical GC: (1) redo some of the traversal that is already done; (2) un-mark obj
 * Record every dependencies within the reachability graph, and update the dependency graph at every pointer update. Whenever all paths keeping an object alive is broken, the object is known to be garbage. (Refcount is an approximate of this strategy.)
 
 ### Comparing Incremental Techniques
+
 The below dimensions are orthognal:
 * the abstraction of tricolor marking
 * concrete tracing mechanism: mark-sweep, or copy collection
 * coordination: read / write barrier
 
 ### Real-time Tracing Collection
+
 The real time criterion for GC: imposing only small and bounded delays on any particular program operation.
 * A copying algorithm generally frees a large, contiguous area of memory, and requests for objects of any size can be satisfied by a constant-time stack-like allocation operation.
 * Non-copying algorithms are subject to fragmentation - memory that is freed may not be contiguous, so it may not be possible to allocate on object of a given size even if there is that much memory free.
@@ -277,6 +297,7 @@ These improve efficiency and locality by garbage collecting a smaller area more 
 * The longer pauses for multi-generation collections can be postponed until the system is not in use or hidden within non-interactive compute-bound phase. 
 
 ### Multiple Subheaps with Varying Collection Frequencies (for Copying GC)
+
 Memory will be divided into areas that will hold objects of different approximate ages or generations; each generation's memory is further divide into semispaces. Garbage collection only happen in the new generation and copy between semispaces of the same generation. Long living objects are copied to older generations, and these older generations are collected less frequently.
 
 Requirements for this to work:
@@ -293,8 +314,11 @@ Requirements for this to work:
 * *Intergenerational References:* How to find old to young generation pointers?
 
 ### Advancement Policy
+
 **Simpler Version: **advance all live data into the next generation whenever they are traversed. This requires no distinguishing different age objects in the same generation.
+
 ### Heap Organization
+
 In copying collectors:
 * keeping objects of different ages in different areas of memory
   * contiguous area: generations can be determined by address comparison
@@ -303,14 +327,18 @@ In non-copying collectors:
 * each object has a header field indicating which generation it belongs to
 
 #### Subareas in copying schemes
+
 #### Generations in non-copying schemes
 
 
 ### Tracking Intergenerational References
+
 ### The Generational Principle Revisited
+
 ### Real-time Generational Colletion
 
 ## Locality Considerations
+
 ## Low-level Implementation Issues
 
 # Garbage Collection for C/C++
