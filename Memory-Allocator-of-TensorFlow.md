@@ -1,25 +1,32 @@
 BFC Memory allocator.
 
 This is a summary about memory management strategies for tensorflow. The reference are attached at the end.
+
 # Doug Lea Malloc
+
 Tensorflow adopts Doug Lea's memory allocation / deallocation. The algorithm is best-first with coalescing. Freed chunks are coalesced with neighboring ones, and held in bins that are searched in size order. The two core elements of the this algorithm are **Boundary Tags** and **Binning**: 
 ## Boundary Tags (coalescing via boundary tags)
+
 Chunks of memory carry around with them size information fields both before and after the chunk. This allows for two important capabilities:
 * Two bordering unused chunks can be coalesced into one larger chunk. This minimizes the number of unusable small chunks.
 * All chunks can be traversed starting from any known chunk in either a forward or backward direction.
 The original versions implemented boundary tags exactly in this fashion. More recent versions omit trailer fields on chunks that are in use by the program. This is itself a minor trade-off: The fields are not ever used while chunks are active so need not be present. Eliminating them decreases overhead and wastage. However, lack of these fields weakens error detection a bit by making it impossible to check if users mistakenly overwrite fields that should have known values.
+
 ## Binning (best-fit via binning)
+
 Available chunks are maintained in bins, grouped by size. There are a surprisingly large number (128) of fixed-width bins, approximately logarithmically spaced in size. Bins for sizes less than 512 bytes each hold only exactly one size (spaced 8 bytes apart, simplifying enforcement of 8-byte alignment). Searches for available chunks are processed in smallest-first, best-fitorder. As shown by Wilson et al, best-fit schemes (of various kinds and approximations) tend to produce the least fragmentation on real loads compared to other general approaches such as first-fit.
 
 Until the versions released in 1995, chunks were left unsorted within bins, so that the best-fit strategy was only approximate. More recent versions instead sort chunks by size within bins, with ties broken by an oldest-first rule. (This was done after finding that the minor time investment was worth it to avoid observed bad cases.)
 
 ## Advantages of BFC:
+
 * This approach leads to fixed bookkeeping overhead per chunk. Because both size information and bin links must be held in each available chunk, the smallest allocatable chunk is 16 bytes in systems with 32-bit pointers and 24 bytes in systems with 64-bit pointers. These minimum sizes are larger than most people would like to see -- they can lead to significant wastage for example in applications allocating many tiny linked-list nodes. However, the 16 bytes minimum at least is characteristic of any system requiring 8-byte alignment in which there is any malloc bookkeeping overhead.
 * This basic algorithm can be made to be very fast. Even though it rests upon a search mechanism to find best fits, the use of indexing techniques, exploitation of special cases, and careful coding lead to average cases requiring only a few dozen instructions, depending of course on the machine and the allocation pattern.
 
 # Tensorflow memory management
 
 ## Memory Placement
+
 In tensorflow, the runtime is responsible for the memory allocation and garbage collection. Since tensorflow supports heterogeneous hardware platform (e.g., GPU and CPU), it is usually the first thing to decide where the memory is placed (device memory or a certain accelerator memory). Since the memory is associated with the its operation, the operation will also executed on that device. The operation / memory placement has a default setting, and it can also be manually managed by programmer.
 
 **In default (automatic) setting**, if a TensorFlow operation has both CPU and GPU implementations, the GPU devices will be given priority when the operation is assigned to a device. For example, matmul has both CPU and GPU kernels. On a system with devices cpu:0 and gpu:0, gpu:0 will be selected to run matmul.
@@ -41,9 +48,11 @@ print(sess.run(c))
 ## Programmer visible memory management interface
 
 ### Default setting
+
 TensorFlow maps nearly all of the GPU memory of all GPUs (subject to CUDA_VISIBLE_DEVICES) visible to the process. This is done to more efficiently use the relatively precious GPU memory resources on the devices by reducing memory fragmentation.
 
 ### Dynamic memory allocation
+
 The process can allocate a subset of the available memory, or grow the memory usage as is needed by the process. TensorFlow provides two Config options on the Session to control this.
 
 **The first is the allow_growth option**, which attempts to allocate only as much GPU memory based on runtime allocations: it starts out allocating very little memory, and as Sessions get run and more GPU memory is needed, we extend the GPU memory region needed by the TensorFlow process. Note that we do not release memory, since that can lead to even worse memory fragmentation. To turn this option on, set the option in the ConfigProto by:
